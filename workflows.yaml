@@ -1,0 +1,46 @@
+name: CI - Build & Run Docker
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-and-run:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Create .env from secrets
+        run: |
+          echo "APP_MESSAGE=${{ secrets.APP_MESSAGE }}" >> .env
+          echo "APP_HEALTH=${{ secrets.APP_HEALTH }}" >> .env
+
+      - name: Debug - show .env (values masked)
+        run: |
+          echo "----- .env contents (debug) -----"
+          cat .env || true
+          echo "---------------------------------"
+
+      - name: Build Docker image
+        run: |
+          docker build -t flask-app:test .
+
+      - name: Run container (detached)
+        run: |
+          docker run --name flask-app-test --env-file .env -d -p 8000:5000 flask-app:test
+          sleep 3
+
+      - name: Test root route
+        run: |
+          curl --fail -sS http://localhost:8000/ || (docker logs flask-app-test && false)
+
+      - name: Test /health route
+        run: |
+          curl --fail -sS http://localhost:8000/health || (docker logs flask-app-test && false)
+
+      - name: Stop container
+        if: always()
+        run: |
+          docker stop flask-app-test || true
+          docker rm flask-app-test || true
